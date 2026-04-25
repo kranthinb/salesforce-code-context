@@ -25,6 +25,7 @@ import { ToolHandlers } from './handlers.js';
 class SfContextMcpServer {
   private server: Server;
   private handlers: ToolHandlers;
+  private store: SqliteStore | ChromaVectorStore;
 
   constructor() {
     const config = createConfig();
@@ -38,14 +39,14 @@ class SfContextMcpServer {
       ? new OpenAIEmbedder(config.openaiApiKey, config.embeddingModel)
       : new NoOpEmbedder();
 
-    const store = config.storageMode === 'chroma'
+    this.store = config.storageMode === 'chroma'
       ? new ChromaVectorStore(config.collectionName, config.chromaUrl)
       : new SqliteStore(config.dbPath);
 
     console.log(`Storage: ${config.storageMode === 'chroma' ? 'ChromaDB' : 'SQLite (local)'}`);
     console.log(`Embeddings: ${config.embeddingProvider === 'openai' ? 'OpenAI' : 'disabled (using FTS5 text search)'}`);
 
-    this.handlers = new ToolHandlers(embedder, store);
+    this.handlers = new ToolHandlers(embedder, this.store);
     this.setupTools();
   }
 
@@ -115,22 +116,61 @@ class SfContextMcpServer {
   }
 
   async start(): Promise<void> {
+    // Startup self-test: verify dependencies resolve and SQLite opens
+    try {
+      await this.store.initialize();
+      console.log('Self-test passed: storage initialized');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[sfcontext] FATAL: Storage failed to initialize: ${msg}\n`);
+      process.exit(1);
+    }
+
     console.log('Starting sfcontext MCP server...');
     const transport = new StdioServerTransport();
     await this.server.connect(transport);
     console.log('Ready — listening on stdio.');
   }
+
+  shutdown(): void {
+    console.log('Shutting down...');
+    if (this.store instanceof SqliteStore) {
+      this.store.close();
+    }
+    this.server.close();
+  }
 }
 
+let server: SfContextMcpServer;
+
 async function main() {
-  const server = new SfContextMcpServer();
+  server = new SfContextMcpServer();
   await server.start();
 }
 
-process.on('SIGINT', () => process.exit(0));
-process.on('SIGTERM', () => process.exit(0));
+process.on('SIGINT', () => {
+  server?.shutdown();
+  process.exit(0);
+});
+
+process.on('SIGTERM', () => {
+  server?.shutdown();
+  process.exit(0);
+});
+
+process.on('uncaughtException', (err) => {
+  process.stderr.write(`[sfcontext] FATAL uncaught exception: ${err.message}\n${err.stack}\n`);
+  server?.shutdown();
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+  process.stderr.write(`[sfcontext] FATAL unhandled rejection: ${reason}\n`);
+  server?.shutdown();
+  process.exit(1);
+});
 
 main().catch((err) => {
-  console.error('Fatal error:', err);
+  process.stderr.write(`[sfcontext] FATAL: ${err.message}\n${err.stack}\n`);
   process.exit(1);
 });
