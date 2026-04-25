@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.db
+.env
+.env.*
+.DS_Store
+.turbo/
+*.tsbuildinfo
+/tmp/
+test-integration.mjs
+test-local-search.mjs

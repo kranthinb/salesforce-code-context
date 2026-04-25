@@ -1,0 +1,26 @@
+{
+  "name": "@sfcontext/core",
+  "version": "1.0.0",
+  "description": "Core parsing, indexing, and analysis engine for Salesforce codebases",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "chromadb": "^1.9.2",
+    "fast-xml-parser": "^4.5.0",
+    "glob": "^11.0.0",
+    "openai": "^4.77.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "license": "MIT"
+}
